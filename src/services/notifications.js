@@ -2,7 +2,20 @@ import { createRequire } from 'node:module'
 import { config } from '../config.js'
 
 const require = createRequire(import.meta.url)
-const webpush = require('web-push')
+
+// web-push dimuat saat dibutuhkan saja. Jika gagal dimuat (mis. di Vercel),
+// backend tetap berjalan dan fitur push dilewati.
+let webpushModule = null
+function getWebPush() {
+  if (webpushModule) return webpushModule
+  try {
+    webpushModule = require('web-push')
+  } catch (err) {
+    console.warn('web-push tidak dapat dimuat, fitur push dinonaktifkan:', err.message)
+    webpushModule = null
+  }
+  return webpushModule
+}
 import { getBmkgEarthquakes } from './bmkg.js'
 import { readStore, updateStore } from './store.js'
 import { fetchUpstream } from './upstream.js'
@@ -11,15 +24,17 @@ let pollerTimer = null
 let lastManualCheckMs = 0
 
 export function ensureVapidKeys() {
+  const webpush = getWebPush()
   if (config.vapidPublicKey && config.vapidPrivateKey) {
-    webpush.setVapidDetails(config.vapidSubject, config.vapidPublicKey, config.vapidPrivateKey)
+    if (webpush) webpush.setVapidDetails(config.vapidSubject, config.vapidPublicKey, config.vapidPrivateKey)
     return { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey }
   }
   const store = readStore()
   if (store.vapidKeys?.publicKey && store.vapidKeys?.privateKey) {
-    webpush.setVapidDetails(config.vapidSubject, store.vapidKeys.publicKey, store.vapidKeys.privateKey)
+    if (webpush) webpush.setVapidDetails(config.vapidSubject, store.vapidKeys.publicKey, store.vapidKeys.privateKey)
     return store.vapidKeys
   }
+  if (!webpush) return { publicKey: '', privateKey: '' }
   const generated = webpush.generateVAPIDKeys()
   updateStore((s) => {
     s.vapidKeys = generated
@@ -53,6 +68,8 @@ function parseLatestCapVenFromXml(xmlText) {
 }
 
 async function sendWebPushAll(payload) {
+  const webpush = getWebPush()
+  if (!webpush) return
   ensureVapidKeys()
   const store = readStore()
   const subs = store.pushSubscriptions || []
@@ -195,6 +212,8 @@ export async function runNotificationCheck() {
 }
 
 export function startNotificationPoller() {
+  // Poller latar belakang tidak berjalan di serverless (Vercel)
+  if (process.env.VERCEL) return
   ensureVapidKeys()
   if (pollerTimer) clearInterval(pollerTimer)
   const intervalMs = Math.max(30, config.pollIntervalSeconds) * 1000
