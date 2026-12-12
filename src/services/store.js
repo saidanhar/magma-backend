@@ -3,7 +3,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = path.resolve(__dirname, '../../data')
+// Di Vercel hanya /tmp yang bisa ditulis (sementara, hilang saat instance berganti)
+const DATA_DIR = process.env.VERCEL
+  ? '/tmp/sigap-data'
+  : path.resolve(__dirname, '../../data')
 const STORE_FILE = path.join(DATA_DIR, 'store.json')
 
 const DEFAULT_STORE = {
@@ -31,9 +34,13 @@ const DEFAULT_STORE = {
 }
 
 function ensureStore() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
-  if (!fs.existsSync(STORE_FILE)) {
-    fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8')
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
+    if (!fs.existsSync(STORE_FILE)) {
+      fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8')
+    }
+  } catch (err) {
+    console.warn('Store tidak bisa disiapkan:', err.message)
   }
 }
 
@@ -65,7 +72,11 @@ export function readStore() {
 
 export function writeStore(next) {
   ensureStore()
-  fs.writeFileSync(STORE_FILE, JSON.stringify(next, null, 2), 'utf8')
+  try {
+    fs.writeFileSync(STORE_FILE, JSON.stringify(next, null, 2), 'utf8')
+  } catch (err) {
+    console.warn('Store tidak bisa ditulis:', err.message)
+  }
   return next
 }
 

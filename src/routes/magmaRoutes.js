@@ -19,10 +19,14 @@ async function proxyUpstream(
   return res.status(outStatus).send(result.data)
 }
 
-// 1. Authentication
+// 1. Authentication (hanya untuk lokal; dinonaktifkan di produksi/Vercel)
 magmaRouter.post('/login/stakeholder', async (req, res) => {
-  const app_id = req.query.app_id || req.body?.app_id
-  const secret_key = req.query.secret_key || req.body?.secret_key
+  if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ available: false, message: 'Endpoint tidak tersedia' })
+  }
+  // Secret hanya dari body, tidak lagi dari query string (agar tidak masuk log)
+  const app_id = req.body?.app_id
+  const secret_key = req.body?.secret_key
   try {
     const result = await loginStakeholder(app_id, secret_key)
     return res.status(result.status).json(result.data)

@@ -11,7 +11,11 @@ dns.setDefaultResultOrder('ipv4first')
 
 const app = express()
 
-app.use(cors())
+app.use(
+  cors({
+    origin: process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',') : true,
+  }),
+)
 app.use(express.json())
 
 app.use((req, res, next) => {
@@ -59,15 +63,20 @@ app.use((err, req, res, _next) => {
   res.status(502).json({ available: false, message: 'Data tidak tersedia', reason: err?.message || 'Internal error' })
 })
 
-const server = app.listen(config.port, () => {
-  console.log(`SIGAP MAGMA Backend running at http://localhost:${config.port}`)
-  startNotificationPoller()
-})
+// Di Vercel (serverless) tidak ada app.listen dan tidak ada poller latar belakang
+if (!process.env.VERCEL) {
+  const server = app.listen(config.port, () => {
+    console.log(`SIGAP MAGMA Backend running at http://localhost:${config.port}`)
+    startNotificationPoller()
+  })
 
-function shutdown(signal) {
-  console.log(`Menerima ${signal}, menutup server backend...`)
-  server.close(() => process.exit(0))
+  function shutdown(signal) {
+    console.log(`Menerima ${signal}, menutup server backend...`)
+    server.close(() => process.exit(0))
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'))
-process.on('SIGTERM', () => shutdown('SIGTERM'))
+export default app
