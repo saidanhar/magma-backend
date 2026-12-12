@@ -9,14 +9,19 @@ async function proxyUpstream(
   res,
   { upstreamPath, query = {}, authRequired = true, ttl = 60, responseType = 'json' },
 ) {
-  const result = await fetchUpstream(upstreamPath, { query, authRequired, ttl, responseType })
-  res.setHeader('X-Magma-Source', result.fromCache ? 'upstream-cache' : 'upstream')
-  if (result.fetchedAt) res.setHeader('X-Magma-Last-Updated', result.fetchedAt)
-  if (result.lastUpdatedAt) res.setHeader('X-Magma-Last-Updated', result.lastUpdatedAt)
-  if (result.contentType) res.setHeader('Content-Type', result.contentType)
-  const isUiClient = req.headers['x-sigap-ui'] === '1'
-  const outStatus = !result.ok && isUiClient && responseType === 'json' ? 200 : result.status
-  return res.status(outStatus).send(result.data)
+  try {
+    const result = await fetchUpstream(upstreamPath, { query, authRequired, ttl, responseType })
+    res.setHeader('X-Magma-Source', result.fromCache ? 'upstream-cache' : 'upstream')
+    if (result.fetchedAt) res.setHeader('X-Magma-Last-Updated', result.fetchedAt)
+    if (result.lastUpdatedAt) res.setHeader('X-Magma-Last-Updated', result.lastUpdatedAt)
+    if (result.contentType) res.setHeader('Content-Type', result.contentType)
+    const isUiClient = req.headers['x-sigap-ui'] === '1'
+    const outStatus = !result.ok && isUiClient && responseType === 'json' ? 200 : result.status
+    return res.status(outStatus).send(result.data)
+  } catch (err) {
+    console.error('proxyUpstream error:', err?.message || err)
+    return res.status(502).json({ available: false, message: 'Data tidak tersedia', reason: err?.message || 'Internal error' })
+  }
 }
 
 // 1. Authentication (hanya untuk lokal; dinonaktifkan di produksi/Vercel)
